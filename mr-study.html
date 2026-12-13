@@ -335,6 +335,9 @@
         padding: 22px;
         margin-bottom: 16px;
         min-width: 0;
+        /* বিষয় বাটন থেকে স্ক্রল করলে প্রশ্নটি স্টিকি টপবার (৬২px) ও
+           টাইমার বারের নিচে এসে থামে — কোনোটার আড়ালে পড়ে না। */
+        scroll-margin-top: 132px;
       }
       .q-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
       .q-no { font-family: "Noto Serif Bengali", serif; font-weight: 800; font-size: 1.15rem; }
@@ -411,6 +414,95 @@
       .quiz-timer.low .t-clock { color: #ff8a7a; }
       .quiz-timer.done { background: #7c241a; border-bottom-color: #c0392b; }
       .quiz-timer.done .t-clock { color: #fff; }
+
+      /* ---------- বিষয়ে যাওয়ার ভাসমান বাটন (পরীক্ষা চলাকালীন) ---------- */
+      .subject-jump {
+        position: fixed;
+        right: calc(16px + env(safe-area-inset-right, 0px));
+        bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+        z-index: 30;
+      }
+      .subject-jump[hidden] { display: none; }
+      .subject-jump-btn {
+        width: 52px;
+        height: 52px;
+        padding: 0;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, .85);
+        background: var(--gold);
+        color: var(--btn-ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-family: inherit;
+        box-shadow: 0 8px 22px rgba(6, 20, 34, .35);
+      }
+      .subject-jump-btn:hover { filter: brightness(1.07); }
+      .subject-jump-btn:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+      .subject-jump-btn[aria-expanded="true"] {
+        background: var(--navy-deep);
+        border-color: var(--gold);
+        color: var(--gold);
+      }
+      .subject-jump-menu {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 10px);
+        width: min(248px, calc(100vw - 32px));
+        max-height: calc(100vh - 100px);
+        max-height: calc(100dvh - 100px);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        background: var(--navy-deep);
+        color: #fff;
+        border: 1px solid rgba(255, 255, 255, .16);
+        border-bottom: 4px solid var(--gold);
+        border-radius: 14px;
+        box-shadow: 0 16px 36px rgba(2, 12, 27, .38);
+        padding: 8px;
+      }
+      .subject-jump-menu[hidden] { display: none; }
+      .subject-jump-title {
+        margin: 0;
+        padding: 8px 10px 6px;
+        font-size: .9rem;
+        font-weight: 800;
+        color: #9db8cf;
+      }
+      .subject-jump-item {
+        width: 100%;
+        min-height: 48px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 10px;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        background: transparent;
+        color: #eef3f8;
+        font-family: inherit;
+        font-size: 1rem;
+        font-weight: 700;
+        text-align: left;
+        cursor: pointer;
+      }
+      .subject-jump-item:hover, .subject-jump-item:focus-visible {
+        background: rgba(255, 255, 255, .1);
+        border-color: rgba(240, 168, 28, .55);
+      }
+      .subject-jump-name { min-width: 0; }
+      .subject-jump-count {
+        flex: none;
+        white-space: nowrap;
+        background: rgba(240, 168, 28, .18);
+        color: var(--gold);
+        border-radius: 999px;
+        padding: 2px 9px;
+        font-size: .86rem;
+        font-weight: 700;
+      }
       .quiz-actions { margin: 22px 0 6px; }
       .quiz-confirm {
         margin-top: 16px;
@@ -1058,7 +1150,7 @@
 
       /* ---------- প্রিন্ট: সাদা পটভূমি, ন্যাভ ছাড়া ---------- */
       @media print {
-        .topbar nav, .menu-btn, .drawer, .drawer-overlay, .back-link, .rank-picker, .foot-nav { display: none !important; }
+        .topbar nav, .menu-btn, .drawer, .drawer-overlay, .back-link, .rank-picker, .foot-nav, .subject-jump { display: none !important; }
         body { background: #fff; }
       }
     </style>
@@ -1741,6 +1833,19 @@
                   <span id="quizTimerLabel">অবশিষ্ট সময়</span>
                 </span>
                 <span class="t-clock" id="quizTimerText">15:00</span>
+              </div>
+
+              <!-- বিষয়ে যাওয়ার ভাসমান বাটন: কুইজের স্ক্রিপ্ট সেটের বিষয়
+                   দিয়ে মেনুটি ভরে দেয়; বিষয়-লেবেল না থাকলে লুকানো থাকে।
+                   পরীক্ষার বডির ভেতরে থাকায় শুধু পরীক্ষা শুরুর পরই দেখা যায়। -->
+              <div class="subject-jump" id="subjectJump" hidden>
+                <div class="subject-jump-menu" id="subjectJumpMenu" role="menu" aria-label="বিষয়ের তালিকা" hidden>
+                  <p class="subject-jump-title">বিষয়ে যাও</p>
+                  <div id="subjectJumpItems"></div>
+                </div>
+                <button class="subject-jump-btn" id="subjectJumpBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="subjectJumpMenu" aria-label="বিষয়ের তালিকা" title="বিষয়ে যাও">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"/></svg>
+                </button>
               </div>
 
               <div id="quizQuestions"></div>
@@ -3726,6 +3831,84 @@
         var timerText = document.getElementById("quizTimerText");
         var timerLabel = document.getElementById("quizTimerLabel");
 
+        // ---------------- বিষয়ে যাওয়ার ভাসমান বাটন ----------------
+        // স্ক্রিনের নিচে ডানদিকে গোল বাটন; ক্লিক করলে উপরের দিকে
+        // (ড্রপ-আপ) এই সেটের বিষয়গুলোর তালিকা খোলে — প্রতিটি বিষয়ের
+        // পাশে তার প্রশ্নসংখ্যা। বিষয়ে ক্লিক করলে মেনু বন্ধ হয়ে পেজটি
+        // ওই বিষয়ের প্রথম প্রশ্নে স্ক্রল করে (কার্ডের scroll-margin-top
+        // প্রশ্নটিকে স্টিকি টাইমার বারের নিচে রাখে)। বিষয়-লেবেল (s)
+        // নেই এমন সেটে বাটনটি দেখানো হয় না। বাটনটি পরীক্ষার বডির
+        // ভেতরে, তাই পরীক্ষা শুরুর আগে বা অন্য পেজে কখনো দেখা যায় না।
+        var subjectJump = document.getElementById("subjectJump");
+        var subjectJumpBtn = document.getElementById("subjectJumpBtn");
+        var subjectJumpMenu = document.getElementById("subjectJumpMenu");
+        var subjectJumpItems = document.getElementById("subjectJumpItems");
+
+        function closeSubjectMenu() {
+          if (!subjectJumpMenu || subjectJumpMenu.hidden) return;
+          subjectJumpMenu.hidden = true;
+          subjectJumpBtn.setAttribute("aria-expanded", "false");
+        }
+        function buildSubjectJump(set) {
+          if (!subjectJump) return;
+          closeSubjectMenu();
+          // বিষয়গুলো প্রশ্নে প্রথম দেখা দেওয়ার ক্রমে; প্রতিটির মোট
+          // প্রশ্নসংখ্যা ও প্রথম প্রশ্নের নম্বর রাখা হয়।
+          var subjects = [];
+          var byName = {};
+          set.questions.forEach(function (q, i) {
+            var name = String(q.s || "").trim();
+            if (!name) return;
+            if (!byName[name]) {
+              byName[name] = { name: name, count: 0, first: i };
+              subjects.push(byName[name]);
+            }
+            byName[name].count++;
+          });
+          subjectJumpItems.innerHTML = "";
+          subjectJump.hidden = subjects.length === 0;
+          subjects.forEach(function (subject) {
+            var item = document.createElement("button");
+            item.type = "button";
+            item.className = "subject-jump-item";
+            item.setAttribute("role", "menuitem");
+            var label = document.createElement("span");
+            label.className = "subject-jump-name";
+            label.textContent = subject.name;
+            var count = document.createElement("span");
+            count.className = "subject-jump-count";
+            count.textContent = subject.count + "টি";
+            item.appendChild(label);
+            item.appendChild(count);
+            item.addEventListener("click", function () {
+              closeSubjectMenu();
+              var card = qBox.querySelector('.q-card[data-q="' + subject.first + '"]');
+              if (!card) return;
+              var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+              card.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+            });
+            subjectJumpItems.appendChild(item);
+          });
+        }
+        if (subjectJumpBtn) {
+          subjectJumpBtn.addEventListener("click", function () {
+            var willOpen = subjectJumpMenu.hidden;
+            subjectJumpMenu.hidden = !willOpen;
+            subjectJumpBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+          });
+          // মেনুর বাইরে কোথাও ক্লিক করলে বা Escape চাপলে মেনু বন্ধ হয়
+          document.addEventListener("click", function (e) {
+            if (!subjectJumpMenu.hidden && !subjectJump.contains(e.target)) closeSubjectMenu();
+          });
+          document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && !subjectJumpMenu.hidden) {
+              closeSubjectMenu();
+              subjectJumpBtn.focus();
+            }
+          });
+          window.addEventListener("hashchange", closeSubjectMenu);
+        }
+
         function fmtTime(s) {
           var m = Math.floor(s / 60), r = s % 60;
           return (m < 10 ? "0" : "") + m + ":" + (r < 10 ? "0" : "") + r;
@@ -3768,6 +3951,7 @@
           quizBody.hidden = true;
           confirmBox.hidden = true;
           confirmBypass = false;
+          closeSubjectMenu();
         }
         function startExam() {
           if (examStarted) return;
@@ -3842,6 +4026,7 @@
             html += "</div></div>";
           });
           qBox.innerHTML = html;
+          buildSubjectJump(set);
 
           form.reset();
           nameInput.value = savedName;
